@@ -1,0 +1,7 @@
+modLoader = "javafml"
+loaderVersion = "[52,)"
+license = "MIT"
+
+[[mods]]
+modId = "changedrules_test"
+version = "1.0.0"

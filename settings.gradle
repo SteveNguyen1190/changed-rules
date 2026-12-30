@@ -1,0 +1,33 @@
+pluginManagement {
+    repositories {
+        maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+        maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases' }
+        maven { name = 'Forge'; url = 'https://maven.minecraftforge.net/' }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+    plugins {
+        id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+        id 'net.fabricmc.fabric-loom-remap' version '1.20.2'
+        id 'net.fabricmc.fabric-loom' version '1.20.2'
+        id 'net.neoforged.moddev' version '2.0.152'
+        id 'net.minecraftforge.gradle' version '7.0.42'
+        id 'net.minecraftforge.renamer' version '1.2.0'
+    }
+}
+
+// Downloads the Java versions that are not installed.
+plugins { id 'org.gradle.toolchains.foojay-resolver-convention' }
+
+rootProject.name = 'changed-rules'
+
+// One source, built once per target: gradlew build -Ptargets=fabric-1.21.1,neoforge-26.4.1
+def targets = (providers.gradleProperty('targets').getOrElse('fabric-1.21.1')).split(',')
+targets.each { target ->
+    def path = ":changedrules-${target}"
+    def projectFolder = new File(rootDir, "targets/${target}")
+    projectFolder.mkdirs()
+    include(path)
+    project(path).projectDir = projectFolder
+    project(path).buildFileName = "../../gradle/${target.split('-')[0]}.gradle"
+}

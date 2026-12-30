@@ -1,0 +1,17 @@
+modLoader = "javafml"
+loaderVersion = "[${loaderVersion},)"
+license = "MIT"
+
+[[mods]]
+modId = "${id}"
+version = "${version}"
+displayTest = "IGNORE_SERVER_VERSION"
+displayName ="${name}"
+description = "${description}"
+
+[[dependencies.${id}]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${mc}]"
+ordering = "NONE"
+side = "BOTH"

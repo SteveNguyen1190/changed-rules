@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "${id}",
+  "version": "${version}",
+  "name": "${name}",
+  "description": "${description}",
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": { "main": ["tidymods.changedrules.ChangedRulesFabric"] },
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "${mc}", "fabric-api": "*" }
+}

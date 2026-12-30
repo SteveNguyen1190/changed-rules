@@ -1,0 +1,30 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev'
+}
+
+apply from: "${rootDir}/gradle/common.gradle"
+
+neoForge {
+    enable {
+        version = property('neoforge_' + mc)
+        // Skips decompiling and recompiling the game: the mod only needs the finished classes.
+        disableRecompilation = true
+    }
+    addModdingDependenciesTo(sourceSets.gametest)
+    mods {
+        "${modId}" { sourceSet(sourceSets.main) }
+        if (hasGametest) "${modId}_test" { sourceSet(sourceSets.gametest) }
+    }
+    runs {
+        gametest {
+            type = 'gameTestServer'
+            sourceSet = sourceSets.gametest
+            gameDirectory = layout.buildDirectory.dir('gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', "${modId}_test"
+            jvmArgument '-Xmx1536M'
+        }
+    }
+}
+
+tasks.register('gameCheck') { if (hasGametest) dependsOn 'runGametest' }

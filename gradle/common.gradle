@@ -1,0 +1,130 @@
+// Shared by the three loader scripts: mod.properties, source folders, metadata and unit tests.
+def modDir = rootDir
+def meta = new Properties()
+new File(modDir, 'mod.properties').withReader('UTF-8') { meta.load(it) }
+
+def loaderName = projectDir.name.split('-')[0]
+def mc = projectDir.name.substring(loaderName.length() + 1)
+ext.loaderName = loaderName
+ext.mc = mc
+ext.modId = meta.id
+// The game tests run on 1.21.1.
+ext.hasGametest = mc == '1.21.1' && new File(modDir, 'src/gametest').exists()
+
+group = "tidymods.${meta.id}"
+version = meta.version
+base { archivesName = "${meta.id}-${loaderName}-${mc}" }
+
+// 26.1 was the first Minecraft version that needs Java 25. 1.20.1 players use Java 17, which Java 21 can build for.
+def number = { String v -> v.split('\\.').collect { it as int } }
+def compare = { String a, String b ->
+    def (x, y) = [number(a), number(b)]
+    for (int i = 0; i < Math.max(x.size(), y.size()); i++) {
+        def d = (x[i] ?: 0) <=> (y[i] ?: 0)
+        if (d != 0) return d
+    }
+    return 0
+}
+ext.atLeast = { String v -> compare(mc, v) >= 0 }
+ext.targetJava = atLeast('26.1') ? 25 : 21
+java.toolchain.languageVersion = JavaLanguageVersion.of(targetJava)
+
+// The source is written for 1.21.1. For other versions it is copied and changed:
+// 1. blocks "//#if >=1.21.5" (or "<1.21.5", ">=1.21.5 <26.1", "1.21.5 only") ... "//#else" ... "//#endif"; lines for other versions start with "//$ ";
+// 2. the plain renames in ports.gradle.
+apply from: "${rootDir}/gradle/ports.gradle"
+def holds
+holds = { String condition ->
+    if (condition.endsWith(' only')) return mc == condition.replace(' only', '').trim()
+    if (condition.trim().contains(' ')) return condition.trim().split(/\s+/).every { holds(it) }
+    def m = condition.trim() =~ /(>=|<)\s*([\d.]+)/
+    if (!m.matches()) throw new GradleException("Unknown condition: ${condition}")
+    m.group(1) == '>=' ? compare(mc, m.group(2)) >= 0 : compare(mc, m.group(2)) < 0
+}
+def port = { String text ->
+    def out = []
+    def keep = null
+    text.split('\n', -1).each { line ->
+        def t = line.trim()
+        if (t.startsWith('//#if ')) keep = holds(t.substring(6))
+        else if (t == '//#else') keep = !keep
+        else if (t == '//#endif') keep = null
+        else if (keep != false) out << (keep ? line.replaceFirst('//\\$ ?', '') : line)
+    }
+    def result = out.join('\n')
+    ports.each { p ->
+        if ((!p.min || compare(mc, p.min) >= 0) && (!p.below || compare(mc, p.below) < 0) && (!p.loader || p.loader == loaderName)) {
+            result = result.replaceAll(p.from, p.to)
+        }
+    }
+    result
+}
+def portDirs = { String name, List<File> dirs ->
+    if (mc == '1.21.1') return dirs
+    def target = layout.buildDirectory.dir("ported/${name}").get().asFile
+    def task = tasks.register("port${name.capitalize()}") {
+        inputs.files(dirs)
+        // The rules this build has read, not the file: the file may be edited while a build runs.
+        inputs.property('ports', ports.toString())
+        inputs.file("${rootDir}/gradle/common.gradle")
+        outputs.dir(target)
+        doLast {
+            project.delete(target)
+            dirs.findAll { it.exists() }.each { dir ->
+                dir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                    def out = new File(target, dir.toPath().relativize(f.toPath()).toString())
+                    out.parentFile.mkdirs()
+                    out.setText(port(f.getText('UTF-8')), 'UTF-8')
+                }
+            }
+        }
+    }
+    return [files(target).builtBy(task)]
+}
+
+sourceSets {
+    main {
+        java.srcDirs = portDirs('main', [new File(modDir, 'src/common/java'), new File(modDir, "src/${loaderName}/java")])
+        resources.srcDirs = [new File(modDir, 'src/common/resources'), new File(modDir, "src/${loaderName}/resources")]
+    }
+    test {
+        java.srcDirs = [new File(modDir, 'src/test/java')]
+    }
+    // A second small mod that checks the first one inside a real game server. It is never part of the released jar.
+    gametest {
+        java.srcDirs = [new File(modDir, 'src/gametest/common/java'), new File(modDir, "src/gametest/${loaderName}/java")]
+        resources.srcDirs = [new File(modDir, 'src/gametest/common/resources'), new File(modDir, "src/gametest/${loaderName}/resources")]
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = atLeast('1.20.5') ? targetJava : 17
+    options.compilerArgs += ['-Xmaxerrs', '300']
+}
+tasks.named('test') { useJUnitPlatform() }
+
+// The resource and data pack numbers in version.json inside each game file.
+def packs = ['1.20.1': [[15, 0], [15, 0]], '1.21.1': [[34, 0], [48, 0]], '1.21.11': [[75, 0], [94, 1]], 
+             '26.1.2': [[84, 0], [101, 1]], '26.2': [[88, 0], [107, 1]], '26.3': [[97, 1], [121, 0]], '26.4.1': [[104, 0], [129, 0]]][mc]
+def values = [id: meta.id, name: meta.name, version: meta.version, description: meta.description, mc: mc]
+if (loaderName == 'forge') {
+    if (!packs) throw new GradleException("Add the pack numbers of ${mc} to common.gradle")
+    values.loaderVersion = property("forge_${mc}").tokenize('.')[0]
+    values.packFormats = !atLeast('1.20.2') ? "\"pack_format\": ${packs[0][0]}"
+            : !atLeast('1.21.9') ? "\"pack_format\": ${packs[0][0]}, \"supported_formats\": [${packs[0][0]}, ${packs[1][0]}]"
+            : "\"min_format\": ${packs[0]}, \"max_format\": ${packs[1]}"
+}
+tasks.named('processResources') {
+    inputs.properties(values)
+    filesMatching(['fabric.mod.json', 'pack.mcmeta', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml']) { expand(values) }
+}

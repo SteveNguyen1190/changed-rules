@@ -1,0 +1,12 @@
+// Plain renames between Minecraft versions. "min" is the first version with the new name.
+ext.ports = [
+    [min: '1.21.5', from: /new ClickEvent\(ClickEvent\.Action\.SUGGEST_COMMAND, /, to: 'new ClickEvent.SuggestCommand('],
+    [min: '1.21.9', from: /isSingleplayerOwner\(player\.getGameProfile\(\)\)/, to: 'isSingleplayerOwner(player.nameAndId())'],
+    [min: '1.21.11', from: /source\.hasPermission\(2\)/, to: 'Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(source)'],
+    [min: '1.21.11', from: /net\.minecraft\.world\.level\.GameRules/, to: 'net.minecraft.world.level.gamerules.GameRules'],
+    [min: '26.4', from: /source -> Commands\.hasPermission\(Commands\.LEVEL_GAMEMASTERS\)\.test\(source\)/, to: 'Commands.hasPermission(net.minecraft.commands.CommandPermissionLevels.LEVEL_GAMEMASTERS)'],
+    [min: '26.4', from: /Commands\.hasPermission\(Commands\.LEVEL_GAMEMASTERS\)\.test\(source\)/, to: 'net.minecraft.commands.CommandPermissionLevels.LEVEL_GAMEMASTERS.check(source.permissions())'],
+    [min: '26.4', from: /com\.mojang\.brigadier\.arguments\.IntegerArgumentType/, to: 'net.minecraft.commands.arguments.IntegerArgument'],
+    [min: '26.4', from: /\bIntegerArgumentType\b/, to: 'IntegerArgument'],
+    [min: '1.21.6', loader: 'forge', from: /MinecraftForge\.EVENT_BUS\.addListener\(\(([\w.]+) event\)/, to: '$1.BUS.addListener(($1 event)'],
+]

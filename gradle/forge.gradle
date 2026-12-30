@@ -1,0 +1,68 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle'
+    id 'net.minecraftforge.renamer' apply false
+}
+
+apply from: "${rootDir}/gradle/common.gradle"
+
+// Forge finds a mod only when its classes and its mods.toml are in the same folder.
+sourceSets.configureEach {
+    def dir = layout.buildDirectory.dir("merged/${name}")
+    output.resourcesDir = dir
+    java.destinationDirectory = dir
+}
+
+minecraft {
+    mappings channel: 'official', version: mc
+    runs {
+        configureEach { maxHeapSize = '2G' }
+        if (hasGametest) register('gameTestServer') {
+            workingDir = layout.buildDirectory.dir('gametest')
+            systemProperty 'forge.enabledGameTestNamespaces', "${modId}_test"
+            mods {
+                register(modId) { source sourceSets.main }
+                register("${modId}_test") { source sourceSets.gametest }
+            }
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${mc}-${property('forge_' + mc)}")
+}
+
+// Players' games up to 1.20.4 use other method names than the development game, so the released jar is renamed.
+ext.renamed = !atLeast('1.20.5')
+if (renamed) {
+    apply plugin: 'net.minecraftforge.renamer'
+    renamer.mappings.from minecraft.dependency.toSrgFile
+    tasks.named('jar') { archiveClassifier = 'unobfuscated' }
+    renamer.classes(tasks.named('jar', Jar)) { archiveClassifier = '' }
+    tasks.named('assemble') { dependsOn 'renameJar' }
+}
+
+// The run tasks are created late, so they are looked up by name.
+tasks.register('gameCheck') { if (hasGametest) dependsOn 'runGameTestServer' }
+tasks.configureEach {
+    if (name == 'runGameTestServer') {
+        dependsOn 'gametestClasses'
+        // Forge looks for the test mod on the class path.
+        classpath sourceSets.gametest.output
+        // A server that cannot start does not always end by itself.
+        timeout = java.time.Duration.ofMinutes(4)
+        // Forge ends without an error code even when the game could not start, so the log decides.
+        def log = layout.buildDirectory.file('gametest/logs/latest.log').get().asFile
+        doFirst { log.delete() }
+        doLast {
+            if (!log.exists() || !log.text.contains('required tests passed')) throw new GradleException("The game tests did not pass, see ${log}")
+        }
+    }
+}
+tasks.withType(JavaExec).configureEach { javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(targetJava) } }
